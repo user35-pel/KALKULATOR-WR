@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Penghitung Win Rate</title>
+<meta name="claude:search" content="Kalkulator win rate untuk pemain Mobile Legends. Geser nilai untuk menghitung match menuju target WR, jumlah menang dan kalah, serta dampak lose streak.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#121212;--card:#1f1f1f;--ink:#f5f5f5;--mut:#b3b3b3;--line:#383838;--a:#ff8a3d;--win:#5fd38d;--lose:#ff6b6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:26rem;margin:auto;padding:1.25rem}
+h1{margin:.2rem 0 1rem;font-size:1.6rem}
+nav{display:flex;gap:.4rem;margin-bottom:1rem}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:.6rem;padding:.55rem;cursor:pointer}
+nav button{flex:1}
+button[aria-pressed="true"]{background:var(--a);border-color:var(--a);color:var(--card);font-weight:700}
+.ring{width:11rem;height:11rem;margin:0 auto 1rem;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--a) calc(var(--p)*1%),var(--line) 0)}
+.ring div{width:8.8rem;height:8.8rem;border-radius:50%;background:var(--bg);display:grid;place-content:center;text-align:center}
+.ring b{font-size:2rem}
+label{display:block;margin-top:.9rem;color:var(--mut)}
+.row{display:flex;gap:.6rem;align-items:center}
+input[type=range]{flex:1;min-width:0;accent-color:var(--a)}
+input[type=number]{width:5.5rem;font:inherit;padding:.4rem;border-radius:.5rem;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+#out{margin-top:1.25rem;padding:1rem;background:var(--card);border:2px solid var(--line);border-radius:.8rem;text-align:center}
+#out strong{display:block;font-size:2.2rem}
+.w{color:var(--win)}.l{color:var(--lose)}
+</style>
+</head>
+<body>
+<main>
+<h1>Penghitung Win Rate</h1>
+<nav>
+<button data-m="target" aria-pressed="true">Target WR</button>
+<button data-m="wl" aria-pressed="false">Menang/Kalah</button>
+<button data-m="streak" aria-pressed="false">Lose streak</button>
+</nav>
+<div class="ring" id="ring"><div><b id="now"></b><span>WR sekarang</span></div></div>
+<div id="fields"></div>
+<div id="out" aria-live="polite"></div>
+</main>
+<script>
+const F={total:["Total match",1,10000,1,200],wr:["WR sekarang (%)",0,100,.1,50],target:["WR yang diinginkan (%)",0,100,.1,60],n:["Jumlah kalah beruntun",1,100,1,5]};
+const $=id=>document.getElementById(id),v={};
+let mode="target";
+for(const k in F){
+  const [t,min,max,step,def]=F[k];v[k]=def;
+  const d=document.createElement("div");d.id="f-"+k;
+  const a=`min="${min}" max="${max}" step="${step}" value="${def}"`;
+  d.innerHTML=`<label for="${k}">${t}</label><div class="row"><input type="range" aria-label="${t}" ${a}><input type="number" id="${k}" inputmode="decimal" ${a}></div>`;
+  const [r,num]=d.querySelectorAll("input");
+  const set=(x,other)=>{v[k]=x===""?NaN:+x;other.value=x;draw()};
+  r.oninput=()=>set(r.value,num);
+  num.oninput=()=>set(num.value,r);
+  $("fields").append(d);
+}
+const show=(big,text,c="")=>`<strong class="${c}">${big}</strong>${text}`;
+function draw(){
+  $("f-target").hidden=mode!=="target";
+  $("f-n").hidden=mode!=="streak";
+  const {total:T,wr,target:t,n}=v;
+  const bad=!(Number.isInteger(T)&&T>0&&wr>=0&&wr<=100)||(mode==="target"&&!(t>=0&&t<=100))||(mode==="streak"&&!(Number.isInteger(n)&&n>0));
+  const p=wr>=0&&wr<=100?wr:0;
+  $("ring").style.setProperty("--p",p);
+  $("now").textContent=p+"%";
+  if(bad){$("out").innerHTML="Isi semua kolom: match dan kalah berupa bilangan bulat, WR 0–100.";return}
+  const W=T*wr/100;
+  let h;
+  if(mode==="target"){
+    if(Math.abs(t-wr)<1e-9)h=show("Tercapai","WR kamu sudah sesuai target.","w");
+    else if(t>wr){
+      h=t===100?show("Mustahil","WR 100% tidak bisa dicapai kalau sudah pernah kalah.","l")
+      :show(Math.ceil((t*T-100*W)/(100-t)-1e-7),"kemenangan beruntun tanpa kalah untuk mencapai "+t+"%.","w");
+    }else{
+      h=t===0?show("Mustahil","WR 0% tidak bisa dicapai kalau sudah pernah menang.","l")
+      :show(Math.ceil(100*W/t-T-1e-7),"kekalahan beruntun sampai WR turun ke "+t+"%.","l");
+    }
+  }else if(mode==="wl"){
+    const m=Math.round(W);
+    h=show(`<span class="w">${m}</span> / <span class="l">${T-m}</span>`,"perkiraan total menang / kalah.");
+  }else{
+    const after=(100*W/(T+n)).toFixed(2);
+    const back=wr===100?null:Math.ceil(n*W/(T-W)-1e-7);
+    h=show(after+"%",`WR setelah ${n} kali kalah. `+(back===null?"WR 100% tidak bisa kembali.":`Perlu ${back} kemenangan beruntun untuk kembali ke ${wr}%.`),"l");
+  }
+  $("out").innerHTML=h;
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  mode=b.dataset.m;
+  document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  draw();
+});
+draw();
+</script>
+</body>
+</html>
